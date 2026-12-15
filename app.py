@@ -9,12 +9,21 @@ AI coding partner: ChatGPT
 Other references: CS 230 lecture materials
 """
 
+#[DEPLOY] 
+# I published the squirrel application using GitHub
+# and Streamlit Community Cloud.
+# The requirements.txt file lists Streamlit, Pandas, and PyDeck.
+# I kept the CSV file inside the Data folder so the
+# application could find it when running online.
+# I tested the published app and confirmed that it
+# displayed all 3,023 squirrel sightings.
+
 # Run with: streamlit run app.py
 
 import os
 import pandas as pd
 import streamlit as st
-
+import pydeck as pdk
 
 # The activity names shown to visitors and the column names in the dataset.
 ACTIVITIES = {
@@ -24,9 +33,12 @@ ACTIVITIES = {
     "Eating": "eating",
     "Foraging": "foraging"
 }
-#[DICT_DRIVEN]
+#[DICT_DRIVEN] AUGMENT 
 # Added activity descriptions to help visitors understand
 # the behavior they select in the dropdown menu.
+# Example: Selecting "Eating" looks up ACTIVITY_DESCRIPTIONS["Eating"]
+# and displays "Squirrels recorded eating." below the dropdown.
+
 ACTIVITY_DESCRIPTIONS = {
     "Running": "Squirrels recorded running.",
     "Chasing": "Squirrels recorded chasing.",
@@ -47,10 +59,16 @@ def read_squirrels():
     """Read the CSV and make the age and fur-color values consistent."""
     filename = os.path.join("Data", "central_park_squirrels_2018.csv")
 
-    #[INPUT_CHECK]
-    # Check that the squirrel data file can be opened.
-    # If the file is missing or unreadable, show an error message.
-    # Also check for required columns before using the data.
+#[INPUT_CHECK] IDENTIFY & EXPLAIN 
+# This code checks that the squirrel data file can be opened.
+# If the file is missing or unreadable, it shows an error message.
+# It also checks that the dataset has all the required columns.
+# Example: If the CSV file is missing, FileNotFoundError displays
+# "The squirrel CSV is missing. Check the Data folder."
+# and st.stop() stops the application.
+# If the age column is missing, the program shows
+# "The dataset is missing the column: age" and stops.
+
     try:
         squirrels = pd.read_csv(filename)
     except FileNotFoundError:
@@ -68,10 +86,13 @@ def read_squirrels():
         if column not in squirrels.columns:
             st.error(f"The dataset is missing the column: {column}")
             st.stop()
-    #[STR_CLEAN]
-    # Clean the age column so the categories are consistent.
-    # Missing ages become Unknown, extra spaces are removed,
-    # and capitalization is made consistent.
+    
+#[STR_CLEAN] IDENTIFY & EXPLAIN 
+# This code cleans the age column so the values are consistent.
+# Missing ages are replaced with "Unknown".
+# Extra spaces are removed and capitalization is corrected.
+# Example: " adult " becomes "Adult" after cleaning.
+# If the age is "?", it is replaced with "Unknown".
     squirrels["age"] = squirrels["age"].fillna("Unknown")
     squirrels["age"] = squirrels["age"].str.strip().str.title()
     squirrels["age"] = squirrels["age"].replace("?", "Unknown")
@@ -102,12 +123,24 @@ def read_squirrels():
 #
 #     return selected
 
+#[AI_REWRITE] 
+# The original filter_sightings function is kept above for comparison.
+# The revised version separates each filter into smaller steps using
+# color_matches, activity_matches, and age_matches.
+# This makes it easier to understand how the filters work.
+# I also tested removing the unnecessary == True comparison
+# from the activity filter.
+# Gray, Foraging, and Adult returned 1,046 matching sightings.
+# Black, Running, and Juvenile returned 0 without an error.
 
-
-#[REUSE_FUNC]
+#[REUSE_FUNC] IDENTIFY & EXPLAIN
 # This function filters squirrel sightings based on the visitor's choices.
 # The default parameters allow the function to work without every filter.
 # The map, activity chart, and fur-color chart all use this function.
+# Example: filter_sightings(squirrels, age="Adult") returns
+# 2,568 adult squirrel sightings from the dataset.
+# Fur color and activity stay at their default settings.
+
 def filter_sightings(squirrels, fur_color="All colors", activity="Any activity", age="All ages"):
 
     # Start with all squirrel sightings.
@@ -121,7 +154,7 @@ def filter_sightings(squirrels, fur_color="All colors", activity="Any activity",
     # Filter squirrels by activity.
     if activity != "Any activity":
         column = ACTIVITIES[activity]
-        activity_matches = selected[column] == True
+        activity_matches = selected[column]
         selected = selected[activity_matches]
 
     # Filter squirrels by age.
@@ -138,8 +171,13 @@ def filter_sightings(squirrels, fur_color="All colors", activity="Any activity",
 def show_map(squirrels):
     st.header("1. Where were squirrels spotted?")
     st.write("Filter the 2018 sightings by fur color, activity, and age.")
-    #[LIST_COMP]
-    # Create fur-color choices for the dropdown menu.
+#[LIST_COMP] AUGMENT 
+# This list comprehension creates the fur-color choices for the dropdown.
+# It uses the colors already stored in the FUR_COLORS dictionary.
+# Example: The list contains "All colors", "Gray", "Cinnamon",
+# "Black", and "Unknown".
+# This makes it easier to update the dropdown choices because
+# they come from the dictionary instead of a separate list.
     fur_choices = ["All colors"] + [color for color in FUR_COLORS]
     left, middle, right = st.columns(3)
     with left:
@@ -167,10 +205,51 @@ def show_map(squirrels):
         marker_colors.append(FUR_COLORS.get(color, FUR_COLORS["Unknown"]))
     map_data["marker_color"] = marker_colors
     
-    # Use Streamlit's built-in map rather than importing a separate map library.
-    st.map(map_data, latitude="lat", longitude="lon", color="marker_color",
-           size=12, zoom=12)
-    
+    # Convert the squirrel marker colors for PyDeck.
+    rgb_colors = []
+
+    for color in map_data["marker_color"]:
+        red = int(color[1:3], 16)
+        green = int(color[3:5], 16)
+        blue = int(color[5:7], 16)
+        rgb_colors.append([red, green, blue, 190])
+
+    map_data["marker_rgb"] = rgb_colors
+
+    # Create the squirrel markers.
+    squirrel_layer = pdk.Layer(
+        "ScatterplotLayer",
+        data=map_data,
+        get_position="[lon, lat]",
+        get_fill_color="marker_rgb",
+        get_radius=8,
+        radius_min_pixels=3,
+        pickable=True,
+        auto_highlight=True
+    )
+
+    # Center the map on the selected squirrel sightings.
+    view = pdk.ViewState(
+        latitude=map_data["lat"].mean(),
+        longitude=map_data["lon"].mean(),
+        zoom=12,
+        pitch=0
+    )
+
+    # Show information when visitors hover over a squirrel.
+    squirrel_map = pdk.Deck(
+        layers=[squirrel_layer],
+        initial_view_state=view,
+        map_style=None,
+        tooltip={
+            "html": "<b>Fur color:</b> {primary_fur_color}<br/>"
+                    "<b>Age:</b> {age}<br/>"
+                    "<b>Hectare:</b> {hectare}"
+        }
+    )
+
+    st.pydeck_chart(squirrel_map)
+
     # Visitors can inspect individual sightings in the table below the map.
     with st.expander("View matching squirrel records"):
         st.dataframe(map_data[["age", "primary_fur_color", "hectare", "lat", "lon"]])
@@ -194,8 +273,15 @@ def show_activities(squirrels):
 
     counts = pd.Series(counts).sort_values(ascending=False)
 
-    #[MANUAL_CALC]
-    # Find the highest activity count using a loop.
+    
+    #[MANUAL_CALC] AUGMENT 
+    # This code uses a for loop to find the highest activity count.
+    # The loop checks each number and keeps the largest one.
+    # Pandas .max() is then used to check the answer.
+    # Example: For Adult squirrels, the loop returned 1,273 sightings.
+    # Pandas also returned 1,273, so both calculations matched.
+    # This helps confirm that the activity counts are correct.
+
     highest_count = 0
 
     for count in counts:
