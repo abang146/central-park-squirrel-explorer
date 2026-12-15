@@ -3,7 +3,7 @@ CS 230 Final Project: Central Park Squirrel Explorer
 Student: Anna Bang
 Section: CS 230 - 5
 Dataset: 2018 Central Park Squirrel Census, NYC Open Data
-App URL: [Add your Streamlit Cloud URL after publishing]
+App URL: https://central-park-squirrel-explorer-hgwb9eciwk3yavabxs4pw6.streamlit.app/
 Description: Explore historical squirrel locations, activities, and fur colors.
 AI coding partner: ChatGPT 
 Other references: CS 230 lecture materials
